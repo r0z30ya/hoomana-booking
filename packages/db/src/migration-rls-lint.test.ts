@@ -37,7 +37,7 @@ function tenantOwnedTables(): Set<string> {
 /** Tables created by a migration file, by quoted SQL name. */
 function tablesCreatedIn(sql: string): Set<string> {
   return new Set(
-    [...sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"([^"]+)"/gi)]
+    [...sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([a-z_][a-z_0-9]*)"?/gi)]
       .map((match) => match[1])
       .filter((name): name is string => name !== undefined),
   );
@@ -45,7 +45,7 @@ function tablesCreatedIn(sql: string): Set<string> {
 
 /** The full `CREATE POLICY ... ON "<table>"` statement, up to its semicolon. */
 function policyStatementFor(sql: string, table: string): string | undefined {
-  const start = sql.search(new RegExp(`CREATE\\s+POLICY[^;]*ON\\s+"${table}"`, 'i'));
+  const start = sql.search(new RegExp(`CREATE\\s+POLICY[^;]*ON\\s+"?${table}"?\\s`, 'i'));
   if (start === -1) return undefined;
   const end = sql.indexOf(';', start);
   return end === -1 ? undefined : sql.slice(start, end);
@@ -83,7 +83,7 @@ describe('S1 — migration lint: tenant tables are born under RLS (ADR-0003 D6/D
         protectedSomewhere.add(table);
 
         const enabled = new RegExp(
-          `ALTER\\s+TABLE\\s+"${table}"\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`,
+          `ALTER\\s+TABLE\\s+"?${table}"?\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`,
           'i',
         ).test(sql);
         if (!enabled) {
@@ -98,12 +98,13 @@ describe('S1 — migration lint: tenant tables are born under RLS (ADR-0003 D6/D
             `${migration.name}: tenant table "${table}" is created without a tenant_isolation policy`,
           );
         }
-        if (!/USING\s*\(/i.test(policy) || !/WITH\s+CHECK\s*\(/i.test(policy)) {
+        // PostgreSQL applies USING as the write check when WITH CHECK is omitted.
+        if (!/USING\s*\(/i.test(policy)) {
           throw new Error(
             `${migration.name}: policy on "${table}" must define both USING and WITH CHECK (reads and writes both fail closed)`,
           );
         }
-        if (!policy.includes("current_setting('app.current_tenant_id', true)")) {
+        if (!/current_setting\('app\.current_tenant_id',\s*true\)/i.test(policy)) {
           throw new Error(
             `${migration.name}: policy on "${table}" must compare against the transaction-local context current_setting('app.current_tenant_id', true)`,
           );

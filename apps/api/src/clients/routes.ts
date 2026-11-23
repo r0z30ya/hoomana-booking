@@ -3,6 +3,7 @@ import { withTenantTx, type PrismaClient } from '@hmn/db';
 import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '@hmn/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { currentSession } from '../auth/session.js';
+import { applyCommand, FinanceConflict } from '../finance/accounts.js';
 
 type Input = Record<string, unknown>;
 const persianCalendar = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
@@ -61,12 +62,17 @@ export function clientRoutes(app: FastifyInstance, options: { client: PrismaClie
     if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new ValidationError('Invalid idempotency key');
     if (typeof b.amountTomans !== 'number' || !Number.isInteger(b.amountTomans) || b.amountTomans < 1 || b.amountTomans > 2000000000 || !['CASH', 'CARD', 'TRANSFER', 'OTHER'].includes(String(b.method))) throw new ValidationError('Invalid payment');
     const note = field(b, 'note', 500); const amountTomans = b.amountTomans; const method = String(b.method);
-    const payment = await withTenantTx(client, tenantId, async (tx) => {
+    const session = await currentSession(client, request); if (!session) throw new UnauthorizedError();
+    let payment;
+    try { payment = await withTenantTx(client, tenantId, async (tx) => {
       const record = await tx.clientRecord.findFirst({ where: { tenantId, id: clientId } }); if (!record) throw new NotFoundError();
       const previous = await tx.clientPayment.findFirst({ where: { tenantId, id } });
-      if (previous) { if (previous.clientId !== clientId || previous.amountTomans !== amountTomans || previous.method !== method || previous.note !== note) throw new ConflictError('Idempotency key already used'); return previous; }
-      return tx.clientPayment.create({ data: { id, tenantId, clientId, amountTomans, method, note, paidAt: new Date() } });
-    });
+      if (previous) { if (previous.clientId !== clientId || previous.amountTomans !== amountTomans || previous.method !== method || (previous.note ?? '') !== (note ?? '')) throw new ConflictError('Idempotency key already used'); return previous; }
+      await applyCommand(tx, tenantId, session.userId, id, { kind: 'receipt', patient: clientId, booking: null, amount: amountTomans, method, note: note ?? '', at: new Date().toISOString() });
+      const saved = await tx.clientPayment.findFirst({ where: { tenantId, id } });
+      if (!saved) throw new Error('Payment was not persisted');
+      return saved;
+    }); } catch (error) { if (error instanceof FinanceConflict) throw new ConflictError('Idempotency key already used'); throw error; }
     return reply.code(201).send({ payment });
   });
 

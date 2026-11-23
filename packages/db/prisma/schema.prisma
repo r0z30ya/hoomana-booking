@@ -178,11 +178,90 @@ model ClientPayment {
   clientId String @db.Uuid
   amountTomans Int
   paidAt DateTime @db.Timestamptz(6)
-  method String @db.VarChar(30)
+  method String @db.VarChar(64)
+  booking String? @db.VarChar(100)
+  actor String? @db.Uuid
   note String? @db.VarChar(500)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   @@index([tenantId, clientId])
   @@map("client_payments")
+}
+
+// Finance tables are managed by SQL migrations so RLS, triggers and views remain explicit.
+model FinanceMethod {
+  tenantId String @db.Uuid
+  id String @db.VarChar(64)
+  title String @db.VarChar(120)
+  kind String @db.VarChar(30)
+  active Boolean @default(true)
+  @@id([tenantId, id])
+  @@map("finance_methods")
+}
+
+model FinanceBooking {
+  tenantId String @db.Uuid
+  uid String @db.VarChar(100)
+  patient String @db.Uuid
+  doctor String @db.Uuid
+  service String? @db.VarChar(64)
+  catalog String? @db.Uuid
+  title String?
+  price Int?
+  deposit Int?
+  cancelled Boolean @default(false)
+  performed DateTime? @db.Timestamptz(6)
+  recorder String? @db.Uuid
+  @@id([tenantId, uid])
+  @@unique([tenantId, patient, uid])
+  @@index([tenantId, performed])
+  @@map("finance_bookings")
+}
+
+model FinanceOutflow {
+  tenantId String @db.Uuid
+  id String @db.Uuid
+  receipt String? @db.Uuid
+  category String? @db.VarChar(100)
+  amount Int
+  method String @db.VarChar(64)
+  at DateTime @db.Timestamptz(6)
+  note String @db.VarChar(500)
+  actor String @db.Uuid
+  @@id([tenantId, id])
+  @@index([tenantId, receipt])
+  @@index([tenantId, at])
+  @@map("finance_outflows")
+}
+
+model FinanceCommand {
+  tenantId String @db.Uuid
+  id String @db.Uuid
+  payload Json
+  @@id([tenantId, id])
+  @@map("finance_commands")
+}
+
+model FinanceAllocation {
+  tenantId String @db.Uuid
+  id String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receipt String @db.Uuid
+  booking String @db.VarChar(100)
+  amount Int
+  actor String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@id([tenantId, id])
+  @@index([tenantId, receipt])
+  @@index([tenantId, booking])
+  @@map("finance_allocations")
+}
+
+model FinanceAllocationReversal {
+  tenantId String @db.Uuid
+  allocation String @db.Uuid
+  refund String @db.Uuid
+  amount Int
+  @@id([tenantId, allocation, refund])
+  @@map("finance_allocation_reversals")
 }
 
 model ClientBookingLink {

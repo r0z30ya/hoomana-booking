@@ -7,6 +7,7 @@ import { authRoutes } from './auth/auth-routes.js';
 import { platformRoutes, type PlatformRoutesOptions } from './platform/platform-routes.js';
 import { tenantAccountRoutes, type TenantAccountRoutesOptions } from './tenant/account-routes.js';
 import { schedulingRoutes, type SchedulingOptions } from './scheduling/routes.js';
+import { financeRoutes } from './finance/routes.js';
 import { clientRoutes } from './clients/routes.js';
 
 export interface HealthChecks {
@@ -98,6 +99,7 @@ export function buildServer(options: ServerOptions) {
   if (options.auth !== undefined) {
     // Registered synchronously on purpose: Fastify loads plugins on ready(), which
     // `inject()` and `listen()` trigger, so buildServer stays a plain factory.
+    void app.register(financeRoutes, { client: options.auth.client });
     void app.register(clientRoutes, { client: options.auth.client });
     void app.register(authRoutes, {
       client: options.auth.client,

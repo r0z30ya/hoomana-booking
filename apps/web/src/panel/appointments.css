@@ -11,7 +11,7 @@
 .appointments-alert { border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-size: 13px; }
 .appointments-alert.error { background: var(--danger-bg); color: var(--danger); }
 .appointments-alert.success { background: #e4f3ec; color: #276a52; }
-.appointments-toolbar, .appointments-create, .appointments-list, .appointments-overview > div, .appointments-empty { background: var(--sl, #f7faf8); border: 1px solid var(--bar, #d8e3dd); border-radius: 22px; }
+.appointments-toolbar, .appointments-create, .appointments-list, .appointments-overview > div, .appointments-empty { background: var(--bg); border: 1px solid var(--bar); border-radius: 22px; box-shadow: inset 5px 5px 11px var(--sd), inset -5px -5px 11px var(--sl); }
 .appointments-toolbar { display: flex; align-items: end; gap: 12px; padding: 17px 20px; }
 .appointments-toolbar label, .appointments-form-grid label { display: flex; flex-direction: column; gap: 7px; font-size: 12px; font-weight: 800; }
 .appointments-toolbar label { min-width: 180px; }
@@ -66,7 +66,7 @@
 .appointments-empty a { color: #347d69; font-weight: 800; }
 .appt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; margin-top: 16px; }
 .appt-main { min-width: 0; display: grid; gap: 16px; }
-.appt-calendar-panel { position: sticky; top: 20px; padding: 20px; background: var(--sl); border: 1px solid var(--bar); border-radius: 22px; }
+.appt-calendar-panel { position: sticky; top: 20px; padding: 20px; background: var(--bg); border: 1px solid var(--bar); border-radius: 22px; box-shadow: inset 5px 5px 11px var(--sd), inset -5px -5px 11px var(--sl); }
 .appt-calendar-title, .appt-calendar-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .appt-calendar-title { font-size: 14px; }
 .appt-calendar-title button { background: transparent; border: 0; color: #438375; font-size: 12px; font-weight: 800; }

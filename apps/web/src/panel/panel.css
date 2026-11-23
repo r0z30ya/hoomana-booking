@@ -650,3 +650,19 @@
   padding-inline: 0;
   text-align: center;
 }
+
+/* Compact navigation: separate, recessed islands instead of a solid rail. */
+@media (min-width:901px) {
+  .pnl-app.is-collapsed .pnl-sidebar { box-shadow:none; gap:18px; }
+  .pnl-app.is-collapsed .pnl-nav { justify-items:center; gap:10px; }
+  .pnl-app.is-collapsed .pnl-nav a { width:48px; height:48px; min-height:48px; padding:0; border-radius:50%; background:var(--bg); box-shadow:inset 4px 4px 9px var(--sd),inset -4px -4px 9px var(--sl); }
+  .pnl-app.is-collapsed .pnl-nav a[aria-current='page'] { color:var(--accent); box-shadow:inset 5px 5px 10px var(--sd),inset -5px -5px 10px var(--sl),0 0 0 1px var(--bar); }
+  .pnl-app.is-collapsed .pnl-nav a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .pnl-app.is-collapsed .pnl-credit { width:48px; height:48px; margin-inline:auto; display:grid; place-items:center; padding:0; border-radius:50%; }
+  .pnl-app.is-collapsed .pnl-signout { width:auto; margin:0 auto; padding:7px; border-radius:10px; }
+}
+.pnl-theme-toggle { display:grid; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:14px; color:var(--sub); background:var(--bg); box-shadow:5px 5px 12px var(--sd),-5px -5px 12px var(--sl); cursor:pointer; transition:color .2s,box-shadow .2s; }
+.pnl-theme-toggle svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.pnl-theme-toggle:hover { color:var(--accent); }
+.pnl-theme-toggle:active { box-shadow:inset 4px 4px 9px var(--sd),inset -4px -4px 9px var(--sl); }
+.pnl-theme-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

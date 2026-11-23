@@ -78,6 +78,11 @@ describe.skipIf(!available)('identity and tenant boundaries', () => {
   afterAll(async () => {
     await server.close();
     for (const clinic of clinics) {
+      await withTenantTx(admin, clinic.tenantId, async (tx) => {
+        await tx.$executeRaw`DELETE FROM finance_commands WHERE "tenantId"=${clinic.tenantId}::uuid`;
+        await tx.$executeRaw`DELETE FROM client_payments WHERE "tenantId"=${clinic.tenantId}::uuid`;
+        await tx.$executeRaw`DELETE FROM finance_methods WHERE "tenantId"=${clinic.tenantId}::uuid`;
+      });
       await admin.tenant.deleteMany({ where: { id: clinic.tenantId } });
       await admin.user.deleteMany({ where: { id: clinic.userId } });
     }
@@ -97,6 +102,14 @@ describe.skipIf(!available)('identity and tenant boundaries', () => {
     const id = created.json<{ client: { id: string } }>().client.id;
     const payment = await server.inject({ method: 'POST', url: `/tenant/clients/${id}/payments`, headers: { ...mutation, 'idempotency-key': randomUUID() }, payload: { amountTomans: 10000, method: 'CARD' } });
     expect(payment.statusCode, payment.body).toBe(201);
+    const account = await server.inject({ method: 'GET', url: `/tenant/finance/patients/${id}`, headers: mutation });
+    expect(account.statusCode, account.body).toBe(200);
+    expect(account.json<{ credits: { available: string }[] }>().credits[0]?.available).toBe('10000');
+    const key = randomUUID();
+    const command = { kind: 'receipt', patient: id, booking: null, amount: 20000, method: 'CASH', note: '', at: new Date().toISOString() };
+    const receipt = await server.inject({ method: 'POST', url: '/tenant/finance/commands', headers: { ...mutation, 'idempotency-key': key }, payload: command });
+    expect(receipt.statusCode, receipt.body).toBe(200);
+    expect((await server.inject({ method: 'POST', url: '/tenant/finance/commands', headers: { ...mutation, 'idempotency-key': key }, payload: command })).statusCode).toBe(200);
     const otherHeaders = { ...mutation, cookie: second.cookie };
     const list = await server.inject({ method: 'GET', url: '/tenant/clients?q=ISOLATION-TEST', headers: otherHeaders });
     expect(list.statusCode).toBe(200); expect(list.json<{ clients: unknown[] }>().clients).toHaveLength(0);

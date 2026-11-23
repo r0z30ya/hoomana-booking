@@ -7,6 +7,13 @@ vi.mock('../auth/session.js', () => ({ currentSession: () => Promise.resolve(sta
 vi.mock('@hmn/db', () => ({ withTenantTx: (client: unknown, _tenant: string, fn: (client: unknown) => unknown) => Promise.resolve(fn(client)) }));
 const clinic = '11111111-1111-4111-8111-111111111111'; const clientId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const records = [{ id: clientId, tenantId: clinic, mobile: '09120000000' }]; const payments: Record<string, unknown>[] = [];
+vi.mock('../finance/accounts.js', () => ({
+ FinanceConflict: class FinanceConflict extends Error {},
+ applyCommand: (_tx: unknown, tenantId: string, _actor: string, id: string, command: { patient: string; amount: number; method: string; note: string; at: string }) => {
+  payments.push({ id, tenantId, clientId: command.patient, amountTomans: command.amount, method: command.method, note: command.note, paidAt: command.at });
+  return Promise.resolve();
+ },
+}));
 const client = { tenantMembership: { findUnique: () => Promise.resolve({ role: state.role }) }, clientRecord: {
  findMany: ({ where }: { where: { tenantId: string } }) => Promise.resolve(records.filter((r) => r.tenantId === where.tenantId)),
  findFirst: ({ where }: { where: { tenantId: string; id: string } }) => Promise.resolve(records.find((r) => r.tenantId === where.tenantId && r.id === where.id) ?? null),

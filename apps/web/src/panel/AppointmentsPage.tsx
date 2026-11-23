@@ -19,9 +19,9 @@ function dateKey(date: Date): string {
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
-function today(): string { return dateKey(new Date()); }
-function noon(date: string): Date { return new Date(`${date}T12:00:00+03:30`); }
-function shift(date: string, days: number): string { return dateKey(new Date(noon(date).getTime() + days * dayMs)); }
+export function today(): string { return dateKey(new Date()); }
+export function noon(date: string): Date { return new Date(`${date}T12:00:00+03:30`); }
+export function shift(date: string, days: number): string { return dateKey(new Date(noon(date).getTime() + days * dayMs)); }
 function persianDay(date: string): number { return Number(persianDate.formatToParts(noon(date)).find((part) => part.type === 'day')?.value); }
 function monthStart(date: string): string { return shift(date, 1 - persianDay(date)); }
 function monthEnd(date: string): string { return monthStart(shift(monthStart(date), 32)); }
@@ -45,7 +45,7 @@ async function request<T>(path: string, body?: unknown, key?: string): Promise<T
   return response.json() as Promise<T>;
 }
 
-function Calendar({ date, onSelect, onNavigate, displayMonth, available, restrict = false, selected = true }: CalendarProps): JSX.Element {
+export function Calendar({ date, onSelect, onNavigate, displayMonth, available, restrict = false, selected = true }: CalendarProps): JSX.Element {
   const [display, setDisplay] = useState(date);
   useEffect(() => setDisplay(displayMonth ?? date), [date, displayMonth]);
   const first = monthStart(display), last = monthEnd(display);

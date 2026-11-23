@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelShell, type PanelProfile } from './PanelShell';
 import type { PanelRole } from './navigation';
@@ -98,6 +98,28 @@ describe('PanelShell navigation', () => {
 });
 
 describe('PanelShell chrome', () => {
+  it('hides the purchase button for a current PRO subscription', async () => {
+    const json = vi.fn(() => Promise.resolve({ subscription: { tier: 'PRO', status: 'ACTIVE', currentPeriodEnd: '2099-01-01T00:00:00.000Z' } }));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json })));
+    renderShell({ role: 'OWNER' });
+    await waitFor(() => expect(json).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /خرید اشتراک/ })).toBeNull();
+  });
+
+  it('offers purchase for a non-PRO subscription and renewal when PRO has expired', async () => {
+    const settings = { subscription: { tier: 'STARTER', status: 'ACTIVE', currentPeriodEnd: '2099-01-01T00:00:00.000Z' } };
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(settings) })));
+    renderShell({ role: 'OWNER' });
+    expect(await screen.findByRole('button', { name: /خرید اشتراک/ })).toBeDefined();
+  });
+
+  it('offers renewal for an expired PRO subscription', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ subscription: { tier: 'PRO', status: 'ACTIVE', currentPeriodEnd: '2020-01-01T00:00:00.000Z' } }) })));
+    renderShell({ role: 'OWNER' });
+    expect(await screen.findByRole('button', { name: 'مشاهده اشتراک' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /خرید اشتراک/ })).toBeDefined();
+  });
+
   it('guides an owner with an expired trial to the subscription page', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
       ok: true,

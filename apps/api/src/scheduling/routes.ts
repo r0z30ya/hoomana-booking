@@ -1,3 +1,4 @@
+import { introduceBooking, cancelBooking } from '../finance/adapter.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { withTenantTx, type PrismaClient } from '@hmn/db';
 import { decryptSecret, encryptSecret, ConflictError, DependencyUnavailableError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError, type SecretEncryptionConfig } from '@hmn/shared';
@@ -280,7 +281,13 @@ export function schedulingRoutes(app: FastifyInstance, options: SchedulingOption
   app.post('/tenant/scheduling/doctors/:doctorId/bookings', async (request, reply) => {
     sameOrigin(request);
     const ctx = await context(request);
-    const d = await doctor(ctx.tenantId, doctorId(request), ctx.encryption);
+    let pinned = doctorId(request);
+    if (ctx.practiceType === 'SOLO') {
+      const rows = await withTenantTx(client, ctx.tenantId, tx => tx.schedulingDoctor.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true }, take: 2 }));
+      if (rows.length !== 1 || rows[0]?.id !== pinned) throw new ConflictError('Practice doctor is not uniquely assigned');
+      pinned = rows[0].id;
+    }
+    const d = await doctor(ctx.tenantId, pinned, ctx.encryption);
     const body = object(request.body);
     const eventTypeId = str(body.serviceId, 64);
     const name = str(body.name, 80), mobile = str(body.mobile, 20), start = str(body.start, 40);
@@ -311,6 +318,7 @@ export function schedulingRoutes(app: FastifyInstance, options: SchedulingOption
         selectedClient = matches[0]?.id ?? (await tx.clientRecord.create({ data: { id: randomUUID(), tenantId: ctx.tenantId, firstName, lastName, mobile } })).id;
       }
       await tx.clientBookingLink.create({ data: { tenantId: ctx.tenantId, clientId: selectedClient, doctorId: d.row.id, bookingUid: booking.uid } });
+      await introduceBooking(tx, { tenantId: ctx.tenantId, patient: selectedClient, doctor: d.row.id, uid: booking.uid, service: eventTypeId, title: booking.eventType.title });
     });
     return reply.code(201).send({ booking: bookingView(booking) });
   });
@@ -323,6 +331,7 @@ export function schedulingRoutes(app: FastifyInstance, options: SchedulingOption
     const existing = await ctx.engine.request<Booking>(`bookings/${uid}`, { token: d.token });
     if (existing.host.id !== d.hostId) throw new NotFoundError();
     const booking = await ctx.engine.request<Booking>(`bookings/${uid}/cancel`, { method: 'POST', token: d.token, idempotencyKey: operationKey(request), body: {} });
+    await withTenantTx(client, ctx.tenantId, tx => cancelBooking(tx, ctx.tenantId, uid));
     return { booking: bookingView(booking) };
   });
 }
