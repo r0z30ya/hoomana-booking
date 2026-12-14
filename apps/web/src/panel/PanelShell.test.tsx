@@ -95,6 +95,24 @@ describe('PanelShell navigation', () => {
     expect(screen.getByRole('heading', { name: 'حسابداری' })).toBeDefined();
     expect(window.location.hash).toBe('#/accounting');
   });
+
+  it('opens the appointment form for the selected client', async () => {
+    window.location.hash = '#/patients';
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (path.startsWith('/tenant/clients?')) return Promise.resolve(Response.json({ clients: [{ id: 'patient-1', firstName: 'سارا', lastName: 'نمونه', mobile: '09120000000' }] }));
+      if (path.includes('/payments')) return Promise.resolve(Response.json({ payments: [] }));
+      if (path.includes('/bookings')) return Promise.resolve(Response.json({ bookings: [] }));
+      if (path.endsWith('/doctors')) return Promise.resolve(Response.json({ doctors: [{ id: 'doctor-1', name: 'پزشک نمونه' }] }));
+      if (path.includes('/doctors/')) return Promise.resolve(Response.json({ services: [] }));
+      return Promise.resolve(Response.json({}));
+    }));
+    renderShell({ role: 'OWNER' });
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت نوبت برای سارا نمونه' }));
+    expect(window.location.hash).toBe('#/appointments');
+    expect(await screen.findByText(/مراجعه‌کننده: سارا نمونه/)).toBeInTheDocument();
+    expect(screen.getByLabelText('انتخاب پرونده موجود')).toHaveValue('patient-1');
+  });
 });
 
 describe('PanelShell chrome', () => {

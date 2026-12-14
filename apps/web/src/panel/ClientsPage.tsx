@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import type { AppointmentClient } from './AppointmentsPage';
 import './clients.css';
 
 type Client = { id: string; firstName: string; lastName: string; mobile: string; fatherName: string | null; birthDate: string | null; nationalId: string | null; fileNumber: string | null; address: string | null; occupation: string | null };
@@ -11,7 +12,7 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new Error(res.status === 409 ? 'کد ملی یا شماره پرونده قبلاً ثبت شده است.' : res.status === 403 ? 'دسترسی به پرونده مراجعین ندارید.' : 'عملیات انجام نشد؛ اطلاعات را بررسی و دوباره تلاش کنید.');
   return res.json() as Promise<T>;
 }
-export function ClientsPage(): JSX.Element {
+export function ClientsPage({ onBookClient }: { readonly onBookClient?: (client: AppointmentClient) => void } = {}): JSX.Element {
   const [clients, setClients] = useState<Client[]>([]); const [search, setSearch] = useState(''); const [selected, setSelected] = useState('');
   const [payments, setPayments] = useState<Payment[]>([]); const [paymentError, setPaymentError] = useState(''); const [paymentLoading, setPaymentLoading] = useState(false); const [paymentOpen, setPaymentOpen] = useState(false); const [amount, setAmount] = useState(''); const [method, setMethod] = useState('CARD'); const [paymentNote, setPaymentNote] = useState(''); const [paymentVersion, setPaymentVersion] = useState(0); const paymentAttempt = useRef<{ key: string; fingerprint: string } | null>(null);
   const [history, setHistory] = useState<Booking[]>([]); const [historyError, setHistoryError] = useState(''); const [historyLoading, setHistoryLoading] = useState(false);
@@ -25,7 +26,7 @@ export function ClientsPage(): JSX.Element {
   function edit(item?: Client) { setForm(item ? { firstName: item.firstName, lastName: item.lastName, mobile: item.mobile, fatherName: item.fatherName ?? '', birthDate: item.birthDate ?? '', nationalId: item.nationalId ?? '', fileNumber: item.fileNumber ?? '', address: item.address ?? '', occupation: item.occupation ?? '' } : empty); setCreating(!item); setEditing(true); setError(''); setNotice(''); }
   async function save(e: FormEvent) { e.preventDefault(); if (saving) return; setSaving(true); setError(''); try { const result = await call<{ client: Client }>(creating ? '/tenant/clients' : '/tenant/clients/' + selected, form); setSelected(result.client.id); setSearch(''); setEditing(false); setRefresh((value) => value + 1); setNotice('پرونده مراجعه‌کننده ذخیره شد.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'ذخیره پرونده انجام نشد.'); } finally { setSaving(false); } }
   const update = (key: keyof Form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  return <div className="clients" dir="rtl"><header className="clients-heading"><div><h1 className="pnl-page-title">مراجعین</h1><p className="pnl-page-sub">پرونده و اطلاعات تماس مراجعین کلینیک</p></div><button type="button" className="cta clients-primary" onClick={() => edit()}>+ مراجعه‌کننده جدید</button></header>
+  return <div className="clients" dir="rtl"><header className="clients-heading"><div><h1 className="pnl-page-title">مراجعین</h1><p className="pnl-page-sub">پرونده و اطلاعات تماس مراجعین کلینیک</p></div><div className="clients-heading-actions">{client && onBookClient && !editing && <button type="button" className="cta clients-primary" onClick={() => onBookClient({ id: client.id, firstName: client.firstName, lastName: client.lastName, mobile: client.mobile })}>ثبت نوبت برای {client.firstName} {client.lastName}</button>}<button type="button" className="clients-secondary" onClick={() => edit()}>+ مراجعه‌کننده جدید</button></div></header>
     {error && <p role="alert" className="clients-alert error">{error}</p>}{notice && <p role="status" className="clients-alert success">{notice}</p>}
     <label className="clients-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="جستجوی مراجعین" placeholder="جستجو با نام، شماره تماس، کد ملی یا شماره پرونده" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
     {editing && <form className="clients-card clients-form" onSubmit={(e) => void save(e)}><div className="clients-section-head"><div><h2>{creating ? 'پرونده جدید' : 'ویرایش پرونده'}</h2><p>نام، نام خانوادگی و شماره موبایل الزامی است.</p></div></div><div className="clients-fields">

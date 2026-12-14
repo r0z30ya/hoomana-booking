@@ -15,12 +15,14 @@ const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const encryption: SecretEncryptionConfig = { key: Buffer.alloc(32, 4), keyVersion: 1 };
 const encrypted = encryptSecret('hnb_private_value', `scheduling:${tenantA}:${id}`, encryption);
 const doctor = { id, tenantId: tenantA, name: 'A', engineUserId: 1, engineHostId: 'host-a', keyCiphertext: encrypted.ciphertext, keyIv: encrypted.iv, keyAuthTag: encrypted.authTag, keyVersion: 1, createdAt: new Date() };
+const findLinks = vi.fn(() => Promise.resolve([{ bookingUid: 'linked', clientId: 'patient-a' }]));
 const client = {
   tenant: { findUnique: () => Promise.resolve({ name: 'Test clinic', practiceType: state.practiceType }) },
   tenantMembership: { findUnique: () => Promise.resolve({ role: state.role }) },
   tenantSubscription: { findFirst: () => Promise.resolve({ status: 'TRIALING', currentPeriodStart: new Date(Date.now() - 86400000), currentPeriodEnd: new Date(Date.now() + (state.expired ? -1000 : 86400000)) }) },
   clinicService: { create: ({ data }: { data: unknown }) => Promise.resolve(data), findMany: () => Promise.resolve([]) },
   doctorServiceAssignment: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null) },
+  clientBookingLink: { findMany: findLinks },
   schedulingDoctor: {
     findFirst: ({ where }: { where: { id: string; tenantId: string } }) => Promise.resolve(where.id === id && where.tenantId === tenantA ? doctor : null),
     findMany: ({ where }: { where: { tenantId: string } }) => Promise.resolve(where.tenantId === tenantA ? [{ id, name: 'A', createdAt: doctor.createdAt }] : []),
@@ -31,7 +33,7 @@ const send = vi.fn((url: URL) => Promise.resolve(Response.json(url.pathname.ends
 const server = Fastify();
 await server.register(cookie);
 await server.register(schedulingRoutes, { client, engine: new SchedulingEngine('http://localhost:3002/api/v2', send as typeof fetch), encryption });
-afterEach(() => { state.tenant = tenantA; state.role = 'OWNER'; state.loggedIn = true; state.expired = false; state.practiceType = 'CLINIC'; send.mockClear(); });
+afterEach(() => { state.tenant = tenantA; state.role = 'OWNER'; state.loggedIn = true; state.expired = false; state.practiceType = 'CLINIC'; send.mockClear(); findLinks.mockClear(); });
 
 describe('scheduling security boundary', () => {
   it('rejects expired trials before calling the engine', async () => {
@@ -71,6 +73,14 @@ describe('scheduling security boundary', () => {
     expect(r.statusCode).toBe(200);
     expect(r.body).not.toContain('hnb_private_value');
     expect(send).toHaveBeenCalledTimes(2);
+  });
+  it('returns only the tenant and doctor scoped patient links for listed bookings', async () => {
+    const makeBooking = (uid: string) => ({ uid, status: 'CONFIRMED', startsAt: '2026-11-25T10:00:00Z', host: { id: 'host-a' }, eventType: { id: 'service', title: 'Visit' } });
+    send.mockImplementationOnce(() => Promise.resolve(Response.json({ items: [makeBooking('linked'), makeBooking('unlinked')], nextCursor: null })));
+    const response = await server.inject({ method: 'GET', url: `/tenant/scheduling/doctors/${id}/bookings` });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().bookings.map((booking: { clientId: string | null }) => booking.clientId)).toEqual(['patient-a', null]);
+    expect(findLinks).toHaveBeenCalledWith({ where: { tenantId: tenantA, doctorId: id, bookingUid: { in: ['linked', 'unlinked'] } }, select: { bookingUid: true, clientId: true } });
   });
   it('rejects public plaintext engine endpoints and URL traversal', async () => {
     expect(() => new SchedulingEngine('http://example.com/api/v2')).toThrow();

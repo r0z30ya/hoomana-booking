@@ -19,7 +19,7 @@ describe.skipIf(process.env.HBOOK_ISOLATED_INTEGRATION !== 'yes')('Hoomana to is
       tenantSubscription: { findFirst: () => Promise.resolve({ status: 'TRIALING', currentPeriodStart: new Date(Date.now() - 1000), currentPeriodEnd: new Date(Date.now() + 86400000) }) },
       $executeRaw: () => Promise.resolve(1),
       clientRecord: { findMany: () => Promise.resolve([]), create: ({ data }: { data: { id: string } }) => Promise.resolve(data) },
-      clientBookingLink: { findUnique: () => Promise.resolve(null), create: () => Promise.resolve({}) },
+      clientBookingLink: { findUnique: () => Promise.resolve(null), findMany: () => Promise.resolve([]), create: () => Promise.resolve({}) },
       doctorServiceAssignment: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null) },
       schedulingDoctor: {
         create: ({ data }: { data: Record<string, unknown> }) => { const row = { ...data, createdAt: new Date() }; stored.push(row); return Promise.resolve(row); },

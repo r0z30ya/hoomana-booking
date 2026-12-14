@@ -14,3 +14,21 @@ it('shows client details, linked bookings and manual payments', async () => {
   expect(await within(details).findByText('ویزیت')).toBeInTheDocument(); expect(await within(details).findByText('۱۰۰٬۰۰۰ تومان')).toBeInTheDocument();
   await waitFor(() => expect(within(details).getByText(/تأییدیه درگاه پرداخت نیستند/)).toBeInTheDocument());
 });
+
+it('starts a booking for the selected client', async () => {
+  const clients = [
+    { id: 'a', firstName: 'سارا', lastName: 'نمونه', mobile: '09120000000' },
+    { id: 'b', firstName: 'علی', lastName: 'نمونه', mobile: '09120000000' },
+  ];
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+    const path = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (path.includes('/bookings')) return Promise.resolve(Response.json({ bookings: [] }));
+    if (path.includes('/payments')) return Promise.resolve(Response.json({ payments: [] }));
+    return Promise.resolve(Response.json({ clients }));
+  }));
+  const onBookClient = vi.fn();
+  render(<ClientsPage onBookClient={onBookClient} />);
+  fireEvent.click(await screen.findByRole('button', { name: /علی نمونه/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت برای علی نمونه' }));
+  expect(onBookClient).toHaveBeenCalledWith(clients[1]);
+});

@@ -155,3 +155,12 @@
   .appointments-form-footer { align-items: stretch; flex-direction: column; }
 }
 .appointments-doctor strong { color: #285f52; overflow-wrap: anywhere; }
+.appointments-row-actions { display: grid; gap: 8px; justify-items: stretch; }
+.appointments-payment-button { border: 1px solid var(--bar); border-radius: 10px; color: var(--accent); background: transparent; padding: 8px; white-space: nowrap; }
+.appointment-payment { margin-bottom: 16px; }
+.appointment-payment-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 16px 0; border: 0; }
+.appointment-payment-fields label { display: grid; gap: 7px; font-size: 12px; font-weight: 800; }
+.appointment-payment-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.appointment-payment-history { color: var(--sub); font-size: 12px; line-height: 2; }
+.appointment-payment-history ul { margin: 4px 0; padding-inline-start: 20px; }
+@media (max-width: 800px) { .appointments-row-actions { grid-column: 3; grid-row: 2 / span 2; } .appointment-payment-fields { grid-template-columns: 1fr; } }

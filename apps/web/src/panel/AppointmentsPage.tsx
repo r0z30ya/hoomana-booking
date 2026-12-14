@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { AppointmentPayment, type PaymentBooking } from './AppointmentPayment';
 import './appointments.css';
 
 type ClientMatch = { id: string; firstName: string; lastName: string; mobile: string };
+export type AppointmentClient = ClientMatch;
+export type AppointmentRequest = { readonly client: AppointmentClient | null };
 type Doctor = { id: string; name: string };
 type Service = { id: string; title: string; length: number };
 type Slot = { utc: string; time: string; seatsLeft: number };
-type Booking = { uid: string; title: string; serviceId: string; start: string; status: string; patientName: string; mobile: string; doctorId: string; doctorName: string };
+type Booking = { uid: string; title: string; serviceId: string; start: string; status: string; patientName: string; mobile: string; doctorId: string; doctorName: string; clientId?: string | null };
 type View = 'day' | 'week' | 'month';
 type CalendarProps = { date: string; onSelect: (date: string) => void; onNavigate?: (date: string) => void; displayMonth?: string; available?: Set<string>; restrict?: boolean; selected?: boolean };
 
@@ -62,7 +65,7 @@ export function Calendar({ date, onSelect, onNavigate, displayMonth, available, 
   </div>;
 }
 
-export function AppointmentsPage({ openRequest = 0 }: { openRequest?: number }): JSX.Element {
+export function AppointmentsPage({ openRequest = null, onRequestHandled }: { readonly openRequest?: AppointmentRequest | null; readonly onRequestHandled?: () => void }): JSX.Element {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [catalog, setCatalog] = useState<Record<string, Service[]>>({});
   const [doctorFilter, setDoctorFilter] = useState('');
@@ -94,10 +97,22 @@ export function AppointmentsPage({ openRequest = 0 }: { openRequest?: number }):
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotError, setSlotError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [paymentBooking, setPaymentBooking] = useState<PaymentBooking | null>(null);
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const slotSequence = useRef(0);
 
-  useEffect(() => { if (openRequest > 0) { const initial = today(); setFormDate(initial); setFormMonth(monthStart(initial)); setFormDayPicked(false); setStep(1); setMessage(''); } }, [openRequest]);
+  useEffect(() => {
+    if (!openRequest) return;
+    const initial = today();
+    const client = openRequest.client;
+    setFormDate(initial); setFormMonth(monthStart(initial)); setFormDayPicked(false);
+    setMobile(client?.mobile ?? ''); setFirstName(client?.firstName ?? ''); setLastName(client?.lastName ?? '');
+    setClientId(client?.id ?? ''); setClientMatches(client ? [client] : []); setLookupError('');
+    setFormService(''); setSlot(''); setSlotError(''); setMessage(''); setError('');
+    attempt.current = null;
+    setStep(client ? 2 : 1);
+    onRequestHandled?.();
+  }, [openRequest, onRequestHandled]);
   useEffect(() => {
     let live = true;
     void request<{ doctors: Doctor[] }>('/doctors').then(async (result) => {
@@ -187,7 +202,7 @@ export function AppointmentsPage({ openRequest = 0 }: { openRequest?: number }):
     {!loading && !doctors.length && !error && <div className="appointments-empty"><strong>هنوز پزشکی اضافه نشده است</strong><p>ابتدا پزشک و برنامه کاری او را تعریف کنید.</p><a href="#/doctors">رفتن به تنظیمات پزشکان ←</a></div>}
     {doctors.length > 0 && <>
       {step > 0 && <section className="appointments-create appt-wizard" aria-labelledby="new-appointment-title">
-        <div className="appointments-section-head"><div><span className="appointments-kicker">پذیرش بیمار · مرحله {step.toLocaleString('fa-IR')} از ۳</span><h2 id="new-appointment-title">ثبت نوبت جدید</h2></div><button type="button" className="appointments-close" onClick={closeForm} aria-label="بستن فرم ثبت نوبت" disabled={saving}>×</button></div>
+        <div className="appointments-section-head"><div><span className="appointments-kicker">پذیرش بیمار · مرحله {step.toLocaleString('fa-IR')} از ۳</span><h2 id="new-appointment-title">ثبت نوبت جدید</h2>{clientId && <p>مراجعه‌کننده: {firstName} {lastName} · <span dir="ltr">{mobile}</span></p>}</div><button type="button" className="appointments-close" onClick={closeForm} aria-label="بستن فرم ثبت نوبت" disabled={saving}>×</button></div>
         <div className="appt-progress" aria-label={`مرحله ${step} از ۳`}><span className="active">۱ <em>شماره تماس</em></span><span className={step >= 2 ? 'active' : ''}>۲ <em>مشخصات بیمار</em></span><span className={step >= 3 ? 'active' : ''}>۳ <em>زمان نوبت</em></span></div>
         {step === 1 && <div className="appt-step"><h3>شماره موبایل بیمار را وارد کنید</h3><p>شماره تماس برای ثبت نوبت استفاده می‌شود.</p><label className="appt-field">شماره موبایل<input type="tel" autoComplete="tel" inputMode="numeric" dir="ltr" placeholder="0912 000 0000" value={mobile} onChange={(event) => { setMobile(normalizeDigits(event.target.value).replace(/[\s-]/g, '')); setFirstName(''); setLastName(''); }} maxLength={15} /></label><p className="appointments-crm-hint">در مرحله بعد، پرونده‌های دارای این شماره بررسی می‌شوند.</p></div>}
         {step === 2 && <div className="appt-step"><h3>مشخصات مراجعه‌کننده</h3>{lookupError && <p role="alert" className="appointments-field-error">{lookupError}</p>}{clientMatches.length > 0 && <label className="appt-field">انتخاب پرونده موجود<select value={clientId} onChange={(event) => { const id = event.target.value; setClientId(id); const match = clientMatches.find((item) => item.id === id); setFirstName(match?.firstName ?? ''); setLastName(match?.lastName ?? ''); }}><option value="">مراجعه‌کننده جدید</option>{clientMatches.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>}<p>{clientMatches.length ? 'پرونده را انتخاب کنید یا مشخصات مراجعه‌کننده جدید را وارد کنید.' : 'نام و نام خانوادگی را وارد کنید؛ پرونده با ثبت نوبت ایجاد می‌شود.'}</p><div className="appt-fields"><label className="appt-field">نام<input value={firstName} disabled={Boolean(clientId)} maxLength={40} onChange={(event) => setFirstName(event.target.value)} /></label><label className="appt-field">نام خانوادگی<input value={lastName} disabled={Boolean(clientId)} maxLength={39} onChange={(event) => setLastName(event.target.value)} /></label></div></div>}
@@ -197,10 +212,11 @@ export function AppointmentsPage({ openRequest = 0 }: { openRequest?: number }):
         </div>}
         <div className="appointments-form-footer"><button type="button" className="appt-secondary" disabled={saving} onClick={closeForm}>انصراف</button><div>{step > 1 && <button type="button" className="appt-secondary" disabled={saving} onClick={() => setStep(step - 1)}>مرحله قبل</button>}{step < 3 ? <button type="button" className="appointments-primary" disabled={saving || (step === 1 ? !/^09\d{9}$/.test(mobile) : !firstName.trim() || !lastName.trim())} onClick={() => void nextStep()}>ادامه ←</button> : <button type="button" className="appointments-primary" disabled={saving || !slot} onClick={() => void save()}>{saving ? 'در حال ثبت…' : 'ثبت نوبت'}</button>}</div></div>
       </section>}
+      {paymentBooking && <AppointmentPayment key={paymentBooking.uid} booking={paymentBooking} onClose={() => setPaymentBooking(null)} onSaved={() => { setPaymentBooking(null); setMessage('دریافت وجه با موفقیت ثبت شد.'); }} />}
       <div className="appt-layout"><main className="appt-main">
         <section className="appointments-toolbar" aria-label="فیلتر نوبت‌ها"><label className="appt-filter"><span>پزشک</span><select value={doctorFilter} onChange={(event) => { setDoctorFilter(event.target.value); setServiceFilter(''); }}><option value="">همه پزشکان</option>{doctors.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="appt-filter"><span>خدمت</span><select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}><option value="">همه خدمات</option>{serviceNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label><label className="appointments-search"><span aria-hidden="true">⌕</span><input type="search" placeholder="جستجوی بیمار یا شماره" aria-label="جستجوی نوبت‌ها" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button type="button" className="appt-refresh" onClick={() => setRefresh((value) => value + 1)} aria-label="به‌روزرسانی نوبت‌ها" title="به‌روزرسانی نوبت‌ها">↻</button></section>
         <section className="appointments-list"><div className="appointments-list-head"><div><h2>برنامه نوبت‌ها</h2><p>{view === 'day' ? fullDay.format(noon(date)) : `${fullDay.format(noon(fromDate))} تا ${fullDay.format(noon(toDate))}`}</p></div><div className="appt-view-switch" aria-label="نوع نمایش">{([['day','روز'], ['week','هفته'], ['month','ماه']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div></div>
-          {loading ? <p className="appointments-list-empty">در حال دریافت نوبت‌ها…</p> : error ? <p className="appointments-list-empty">دریافت نوبت‌ها انجام نشد.</p> : !visible.length ? <div className="appointments-list-empty"><span aria-hidden="true">◷</span><strong>نوبتی پیدا نشد</strong><p>تاریخ یا فیلترها را تغییر دهید، یا نوبت جدید ثبت کنید.</p></div> : <div className="appointments-rows">{visible.map((booking) => <article className="appointments-row" key={`${booking.doctorId}-${booking.uid}`}><div className="appointments-time"><strong>{timeLabel.format(new Date(booking.start))}</strong><small>{view === 'day' ? 'ساعت' : fullDay.format(new Date(booking.start))}</small></div><div className="appointments-patient"><span className="appointments-avatar" aria-hidden="true">{booking.patientName?.trim().charAt(0) || 'ن'}</span><div><strong>{booking.patientName || 'نام ثبت نشده'}</strong><small dir="ltr">{booking.mobile || '—'}</small></div></div><div className="appointments-service"><strong>{booking.title}</strong><small>خدمت</small></div><div className="appointments-doctor"><strong>{booking.doctorName || 'نام ثبت نشده'}</strong><small>پزشک</small></div><span className={`appointments-status ${booking.status === 'CANCELLED' ? 'cancelled' : booking.status === 'PENDING' ? 'pending' : ''}`}>{booking.status === 'CANCELLED' ? 'لغو شده' : booking.status === 'PENDING' ? 'در انتظار تأیید' : booking.status === 'CONFIRMED' ? 'تأیید شده' : booking.status}</span>{booking.status !== 'CANCELLED' && <button type="button" className="appointments-cancel" disabled={saving} onClick={() => void cancel(booking)}>لغو نوبت</button>}</article>)}</div>}
+          {loading ? <p className="appointments-list-empty">در حال دریافت نوبت‌ها…</p> : error ? <p className="appointments-list-empty">دریافت نوبت‌ها انجام نشد.</p> : !visible.length ? <div className="appointments-list-empty"><span aria-hidden="true">◷</span><strong>نوبتی پیدا نشد</strong><p>تاریخ یا فیلترها را تغییر دهید، یا نوبت جدید ثبت کنید.</p></div> : <div className="appointments-rows">{visible.map((booking) => <article className="appointments-row" key={`${booking.doctorId}-${booking.uid}`}><div className="appointments-time"><strong>{timeLabel.format(new Date(booking.start))}</strong><small>{view === 'day' ? 'ساعت' : fullDay.format(new Date(booking.start))}</small></div><div className="appointments-patient"><span className="appointments-avatar" aria-hidden="true">{booking.patientName?.trim().charAt(0) || 'ن'}</span><div><strong>{booking.patientName || 'نام ثبت نشده'}</strong><small dir="ltr">{booking.mobile || '—'}</small></div></div><div className="appointments-service"><strong>{booking.title}</strong><small>خدمت</small></div><div className="appointments-doctor"><strong>{booking.doctorName || 'نام ثبت نشده'}</strong><small>پزشک</small></div><span className={`appointments-status ${booking.status === 'CANCELLED' ? 'cancelled' : booking.status === 'PENDING' ? 'pending' : ''}`}>{booking.status === 'CANCELLED' ? 'لغو شده' : booking.status === 'PENDING' ? 'در انتظار تأیید' : booking.status === 'CONFIRMED' ? 'تأیید شده' : booking.status}</span>{booking.status !== 'CANCELLED' && <div className="appointments-row-actions"><button type="button" className="appointments-payment-button" disabled={!booking.clientId || !!paymentBooking} title={!booking.clientId ? 'این نوبت به پرونده مراجعه‌کننده متصل نیست.' : 'ثبت دریافت وجه'} onClick={() => { if (booking.clientId) { setMessage(''); setPaymentBooking({ uid: booking.uid, clientId: booking.clientId, patientName: booking.patientName, title: booking.title, doctorName: booking.doctorName }); } }}>ثبت پرداخت</button><button type="button" className="appointments-cancel" disabled={saving || !!paymentBooking} onClick={() => void cancel(booking)}>لغو نوبت</button></div>}</article>)}</div>}
         </section>
       </main><aside className="appt-calendar-panel"><div className="appt-calendar-title"><strong>تقویم نوبت‌ها</strong><button type="button" onClick={() => { const value = today(); setDate(value); setCalendarMonth(monthStart(value)); setView('day'); }}>امروز</button></div><Calendar date={date} displayMonth={calendarMonth} onNavigate={(value) => setCalendarMonth(monthStart(value))} onSelect={(value) => { setDate(value); setCalendarMonth(monthStart(value)); setView('day'); }} /><p>برای دیدن نوبت‌های هر روز، آن را در تقویم انتخاب کنید.</p><div className="appt-calendar-summary"><span>نوبت‌های این ماه{doctorFilter || serviceFilter ? ' با فیلتر فعلی' : ''}</span><strong>{monthCount === null ? '—' : monthCount.toLocaleString('fa-IR')}</strong></div></aside></div>
     </>}

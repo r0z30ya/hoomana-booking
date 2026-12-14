@@ -3,6 +3,8 @@
 
 .clients-payment-form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:12px 0; } .clients-payment-form label { display:grid; gap:6px; font-size:12px; color:var(--sub); flex:1; min-width:140px; } .clients-payment-form input,.clients-payment-form select { min-width:0; padding:10px; border:1px solid var(--bar); border-radius:10px; background:transparent; color:var(--ink); font:inherit; }
 
+.clients-heading-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .clients-heading-actions .clients-primary { white-space:normal; }
+
 /* Recessed surfaces use the shared light/dark neumorphic palette. */
 .clients-card,.clients-search { background:var(--bg); box-shadow:inset 5px 5px 11px var(--sd),inset -5px -5px 11px var(--sl); }
 .clients-row[aria-pressed='true'] { background:var(--bg); border-color:var(--bar); color:var(--accent); box-shadow:inset 3px 3px 7px var(--sd),inset -3px -3px 7px var(--sl); }

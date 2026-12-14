@@ -45,6 +45,56 @@ it('registers a test booking through the phone-first steps', async () => {
   expect((call?.[1]?.headers as Record<string, string>)['idempotency-key']).toBeTruthy();
 });
 
+it('books the selected client even when another client shares the phone number', async () => {
+  const selectedClient = { id: 'client-2', firstName: 'علی', lastName: 'نمونه', mobile: '09120000000' };
+  const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const path = pathOf(input);
+    if (path.endsWith('/doctors')) return Promise.resolve(Response.json({ doctors: [{ id: 'doc', name: 'دکتر نمونه' }] }));
+    if (path.includes('/slots?')) return Promise.resolve(Response.json({ slots: { available: [{ utc: start.toISOString(), time: '10:00', seatsLeft: 1 }] } }));
+    if (path.endsWith('/bookings') && init?.method === 'POST') return Promise.resolve(Response.json({}));
+    if (path.includes('/bookings?')) return Promise.resolve(Response.json({ bookings: [] }));
+    return Promise.resolve(Response.json({ services: [{ id: 'service', title: 'ویزیت', length: 30 }] }));
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const handled = vi.fn();
+  render(<AppointmentsPage openRequest={{ client: selectedClient }} onRequestHandled={handled} />);
+  expect(await screen.findByText(/مراجعه‌کننده: علی نمونه/)).toBeInTheDocument();
+  expect(screen.getByLabelText('انتخاب پرونده موجود')).toHaveValue('client-2');
+  expect(screen.getByLabelText('نام')).toHaveValue('علی');
+  expect(handled).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'ادامه ←' }));
+  fireEvent.change(screen.getByLabelText('خدمت نوبت'), { target: { value: 'service' } });
+  const wizard = screen.getByRole('heading', { name: 'ثبت نوبت جدید' }).closest('section');
+  if (!wizard) throw new Error('Wizard not found');
+  const day = await within(wizard).findByRole('button', { name: dayLabel });
+  await waitFor(() => expect(day).toBeEnabled());
+  fireEvent.click(day);
+  fireEvent.click(await within(wizard).findByRole('button', { name: /10:00/ }));
+  fireEvent.click(within(wizard).getByRole('button', { name: 'ثبت نوبت' }));
+  await screen.findByText('نوبت با موفقیت ثبت شد.');
+  const call = fetcher.mock.calls.find(([url, init]) => pathOf(url).endsWith('/bookings') && init?.method === 'POST');
+  expect(JSON.parse(typeof call?.[1]?.body === 'string' ? call[1].body : '{}')).toMatchObject({ clientId: 'client-2', mobile: selectedClient.mobile, name: 'علی نمونه' });
+});
+
+it('opens payment for a linked appointment and disables it for an unlinked one', async () => {
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+    const path = pathOf(input);
+    if (path.endsWith('/doctors')) return Promise.resolve(Response.json({ doctors: [{ id: 'doc', name: 'دکتر نمونه' }] }));
+    if (path.includes('/finance/methods')) return Promise.resolve(Response.json({ methods: [{ id: 'CASH', title: 'نقد', active: true }] }));
+    if (path.includes('/finance/patients/')) return Promise.resolve(Response.json({ bookings: [{ uid: 'one', balance: '200000', cancelled: false }], movements: [] }));
+    if (path.includes('/bookings?')) return Promise.resolve(Response.json({ bookings: [{ ...appointment, clientId: 'client-1' }, { ...appointment, uid: 'two', patientName: 'بیمار قدیمی', clientId: null }] }));
+    return Promise.resolve(Response.json({ services: [{ id: 'service', title: 'ویزیت', length: 30 }] }));
+  }));
+  render(<AppointmentsPage />);
+  const linkedRow = (await screen.findByText('بیمار نمونه')).closest('article');
+  const unlinkedRow = screen.getByText('بیمار قدیمی').closest('article');
+  if (!linkedRow || !unlinkedRow) throw new Error('Booking row not found');
+  expect(within(unlinkedRow).getByRole('button', { name: 'ثبت پرداخت' })).toBeDisabled();
+  fireEvent.click(within(linkedRow).getByRole('button', { name: 'ثبت پرداخت' }));
+  expect(await screen.findByRole('heading', { name: 'ثبت پرداخت بیمار نمونه' })).toBeInTheDocument();
+  expect(await screen.findByText(/مانده نوبت/)).toHaveTextContent('۲۰۰٬۰۰۰');
+});
+
 it('counts the calendar month independently of the day list and updates when navigating months', async () => {
   const calls: string[] = [];
   vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {

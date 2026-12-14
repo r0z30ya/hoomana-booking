@@ -11,7 +11,7 @@ import {
 import './panel.css';
 import { AccountSettingsPage } from './AccountSettingsPage';
 import { SchedulingPage } from './SchedulingPage';
-import { AppointmentsPage } from './AppointmentsPage';
+import { AppointmentsPage, type AppointmentClient, type AppointmentRequest } from './AppointmentsPage';
 import { CheckoutPage } from './CheckoutPage';
 import { FinancePage } from './FinancePage';
 import { ClientsPage } from './ClientsPage';
@@ -59,7 +59,7 @@ function NavIcon({ item }: { readonly item: PanelNavItem }): JSX.Element {
   );
 }
 
-function PageBody({ item, role, appointmentRequest }: { readonly item: PanelNavItem; readonly role: PanelRole; readonly appointmentRequest: number }): JSX.Element {
+function PageBody({ item, role, appointmentRequest, onBookClient, onAppointmentRequestHandled }: { readonly item: PanelNavItem; readonly role: PanelRole; readonly appointmentRequest: AppointmentRequest | null; readonly onBookClient: (client: AppointmentClient) => void; readonly onAppointmentRequestHandled: () => void }): JSX.Element {
   if (item.id === 'dashboard') {
     return (
       <>
@@ -111,9 +111,9 @@ function PageBody({ item, role, appointmentRequest }: { readonly item: PanelNavI
   }
 
   if (item.id === 'accounting') return <FinancePage />;
-  if (item.id === 'patients') return <ClientsPage />;
+  if (item.id === 'patients') return <ClientsPage {...(role === 'OWNER' || role === 'RECEPTION' ? { onBookClient } : {})} />;
   if (item.id === 'doctors') return <SchedulingPage mode="doctors" isOwner={role === 'OWNER'} />;
-  if (item.id === 'appointments') return <AppointmentsPage openRequest={appointmentRequest} />;
+  if (item.id === 'appointments') return <AppointmentsPage openRequest={appointmentRequest} onRequestHandled={onAppointmentRequestHandled} />;
 
   return (
     <>
@@ -154,7 +154,7 @@ export function PanelShell({ profile, tenantName, onSignOut }: PanelShellProps):
   const [subscriptionExpired, setSubscriptionExpired] = useState(false);
   const [showPurchase, setShowPurchase] = useState(false);
   const [darkTheme, setDarkTheme] = useState(() => window.localStorage.getItem(THEME_KEY) === 'dark');
-  const [appointmentRequest, setAppointmentRequest] = useState(0);
+  const [appointmentRequest, setAppointmentRequest] = useState<AppointmentRequest | null>(null);
 
   useEffect(() => {
     if (!roleKnown || role !== 'OWNER') return;
@@ -206,6 +206,13 @@ export function PanelShell({ profile, tenantName, onSignOut }: PanelShellProps):
     setHash(`#/${id}`);
     setDrawerOpen(false);
   }, []);
+
+  const bookClient = useCallback((client: AppointmentClient): void => {
+    setAppointmentRequest({ client });
+    go('appointments');
+  }, [go]);
+
+  const handleAppointmentRequest = useCallback((): void => setAppointmentRequest(null), []);
 
   const navList = (onPick?: () => void): JSX.Element => (
     <nav className="pnl-nav" aria-label="منوی اصلی">
@@ -305,7 +312,7 @@ export function PanelShell({ profile, tenantName, onSignOut }: PanelShellProps):
             type="button"
             className="pnl-cta cta"
             onClick={() => {
-              setAppointmentRequest((value) => value + 1);
+              setAppointmentRequest({ client: null });
               go('appointments');
             }}
           >
@@ -336,7 +343,7 @@ export function PanelShell({ profile, tenantName, onSignOut }: PanelShellProps):
             </p>
           )}
 
-          {checkout ? <CheckoutPage /> : currentItem && <PageBody item={currentItem} role={role} appointmentRequest={appointmentRequest} />}
+          {checkout ? <CheckoutPage /> : currentItem && <PageBody item={currentItem} role={role} appointmentRequest={appointmentRequest} onBookClient={bookClient} onAppointmentRequestHandled={handleAppointmentRequest} />}
         </main>
       </div>
 

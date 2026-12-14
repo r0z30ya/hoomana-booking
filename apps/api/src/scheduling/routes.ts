@@ -267,7 +267,12 @@ export function schedulingRoutes(app: FastifyInstance, options: SchedulingOption
       bookings.push(...page.items);
       cursor = page.nextCursor;
     } while (cursor);
-    return { bookings: bookings.map(bookingView) };
+    const links = bookings.length ? await withTenantTx(client, ctx.tenantId, tx => tx.clientBookingLink.findMany({
+      where: { tenantId: ctx.tenantId, doctorId: d.row.id, bookingUid: { in: bookings.map(booking => booking.uid) } },
+      select: { bookingUid: true, clientId: true },
+    })) : [];
+    const clientsByBooking = new Map(links.map(link => [link.bookingUid, link.clientId]));
+    return { bookings: bookings.map(booking => ({ ...bookingView(booking), clientId: clientsByBooking.get(booking.uid) ?? null })) };
   });
   app.get('/tenant/scheduling/clients/:clientId/bookings', async (request) => {
     const ctx = await context(request); const clientId = (request.params as { clientId: string }).clientId;
